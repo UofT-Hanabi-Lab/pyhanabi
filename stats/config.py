@@ -126,3 +126,50 @@ CSV_COLUMNS = [
 ]
 
 METRICS = ("score", "lives_lost", "critical_discards")
+
+# ---------------------------------------------------------------------------
+# Child-vs-parent tests (stats/run_parent_tests.py)
+#
+# Each combined agent is compared to every agent it was built from, with the
+# same paired test as the baseline comparisons (child - parent per seed).
+# A combination "beats its parents" only if it is significantly better than
+# every one of them (Holm-adjusted across all child-parent pairs).
+# Case-based variants are not listed: their features are fixed switches in
+# players/case_based.py, so CB / CB+ cannot be run separately yet.
+PARENTS = {
+    "V17": ["V5", "V8", "V20"],
+    "V18": ["V6", "V9"],
+    "V19": ["V17", "V18"],
+}
+
+# Only score is compared against parents.
+PARENT_METRICS = ("score",)
+
+PARENT_CSV_COLUMNS = [
+    "child",
+    "parent",
+    "n",
+    "mean_child",
+    "mean_parent",
+    "mean_diff",
+    "ci_low",
+    "ci_high",
+    "boot_ci_low",
+    "boot_ci_high",
+    "cohens_d",
+    "p_ttest",
+    "p_ttest_holm",
+    "p_wilcoxon",
+    "p_wilcoxon_holm",
+    "significant",
+    "tests_agree",
+    "child_better",
+    "beats_all_parents",
+]
+
+# Direction of each metric, used to decide whether a child is better.
+METRIC_HIGHER_IS_BETTER = {
+    "score": True,
+    "lives_lost": False,
+    "critical_discards": False,
+}

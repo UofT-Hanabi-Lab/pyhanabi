@@ -55,6 +55,26 @@ present (sanity check against the published paired difference).
 uv run pytest tests/test_stat_tests.py
 ```
 
+## Child-vs-parent tests (combined agents)
+
+For a combined agent, the baseline comparison is no longer informative.
+The question is whether the combination beats the agents it was built
+from. `PARENTS` in `stats/config.py` lists each child's parents
+(e.g. `V17: [V5, V8, V20]`). For every child-parent pair we run the same
+paired comparison as the baseline tests (`d = child - parent` per seed:
+paired t-test, Wilcoxon, bootstrap CI), Holm-adjusted across all pairs.
+Only score is tested (`PARENT_METRICS`). A child "beats its parents"
+only if it is significantly better than every one of them.
+
+```sh
+python stats/run_selfplay.py --out-dir stats/results --agent V5 --n 1000
+python stats/run_parent_tests.py --results-dir stats/results --out stats/output
+uv run pytest tests/test_parent_tests.py
+```
+
+Results go to `stats/output/parents_score.csv`. The baseline tests and
+their output files are unchanged.
+
 ## Methods paragraph
 
 We compare each agent against the baseline using paired t-tests over
