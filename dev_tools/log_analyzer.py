@@ -1620,6 +1620,90 @@ def report_missed_dead_color_discards(path: Path, verbose=False) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Command: discard_hint_proportions
+# ---------------------------------------------------------------------------
+DECK_BUCKETS = ("<15", "15-29", "30+")
+
+
+def _deck_bucket(cards_left: int) -> str:
+    return "<15" if cards_left < 15 else ("15-29" if cards_left < 30 else "30+")
+
+
+def get_discard_hint_proportions_from_json(path: Path) -> Tuple[dict, dict]:
+    """
+    Count play- and discard-intended hints (the "hint_intention" field) by the
+    number of cards left in the deck and by the hint tokens available, both
+    taken before the hint. Returns (by_deck, by_tokens), each mapping a bucket
+    to a Counter with "Play" and "Discard" keys.
+    """
+    with open(path, "r") as f:
+        json_data = json.load(f)
+    by_deck = collections.defaultdict(collections.Counter)
+    by_tokens = collections.defaultdict(collections.Counter)
+    cards_left = len(json_data["deck"])
+    tokens = MAX_HINT_TOKENS
+    for entry in json_data["actions"]:
+        turn = next(iter(entry.values()))
+        action = turn["action"]
+        if action["type"] in HINT_TYPES:
+            intention = (action.get("hint") or {}).get("hint_intention")
+            if intention in ("Play", "Discard"):
+                by_deck[_deck_bucket(cards_left)][intention] += 1
+                by_tokens[tokens][intention] += 1
+        elif action["type"] in ("PLAY", "DISCARD"):
+            cards_left = max(cards_left - 1, 0)
+        tokens = turn["resulting_state"]["hint_tokens"]
+    return by_deck, by_tokens
+
+
+def report_discard_hint_proportions(path: Path) -> None:
+    """
+    Report the percentage of intention-labelled hints that are discard-intended,
+    by cards left in the deck (<15, 15-29, 30+) and by hint tokens available.
+    Path must be a JSON file or a directory of JSON files.
+    """
+    if path.is_file():
+        files = [path]
+    elif path.is_dir():
+        files = sorted(f for f in path.rglob("*.json") if f.is_file())
+    else:
+        raise ValueError(f"Path does not exist: {path}")
+    if not files:
+        print("No JSON game logs found.")
+        return
+
+    by_deck = collections.defaultdict(collections.Counter)
+    by_tokens = collections.defaultdict(collections.Counter)
+    for file in files:
+        deck_counts, token_counts = get_discard_hint_proportions_from_json(file)
+        for key, counts in deck_counts.items():
+            by_deck[key].update(counts)
+        for key, counts in token_counts.items():
+            by_tokens[key].update(counts)
+
+    labelled = sum(sum(c.values()) for c in by_deck.values())
+    print("Games analyzed:", len(files))
+    print("Intention-labelled hints:", labelled)
+    if labelled == 0:
+        print("No hints carry a Play/Discard intention label in these logs.")
+        return
+
+    def row(label, counts):
+        n = counts["Play"] + counts["Discard"]
+        pct = f"{counts['Discard'] / n:.2%}" if n else "N/A"
+        print(f"{label:>8} | {n:>7} | {pct:>10}")
+
+    print("\nDiscard-intended share of hints, by cards left in the deck:")
+    print(f"{'deck':>8} | {'hints':>7} | {'% discard':>10}")
+    for key in DECK_BUCKETS:
+        row(key, by_deck[key])
+    print("\nDiscard-intended share of hints, by hint tokens available:")
+    print(f"{'tokens':>8} | {'hints':>7} | {'% discard':>10}")
+    for key in range(1, MAX_HINT_TOKENS + 1):
+        row(str(key), by_tokens[key])
+
+
+# ---------------------------------------------------------------------------
 # Argument parser setup
 # ---------------------------------------------------------------------------
 
@@ -1884,6 +1968,15 @@ def create_parser() -> argparse.ArgumentParser:
         help="Show the list of games for each of the relevant stats.",
     )
     missed_dead_color_discards_parser.set_defaults(func=report_missed_dead_color_discards)
+
+    # Discard hint proportions command: share of discard-intended hints by deck size and hint tokens
+    discard_hint_proportions_parser = subparsers.add_parser(
+        "discard_hint_proportions",
+        help="Report the share of discard-intended hints by cards left in the deck and by hint tokens.",
+    )
+    discard_hint_proportions_parser.add_argument(
+        "path", type=Path, help="JSON log file or directory of JSON log files.")
+    discard_hint_proportions_parser.set_defaults(func=report_discard_hint_proportions)
 
     return parser
 
