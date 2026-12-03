@@ -147,19 +147,30 @@ def paired_score_differences(per_game, baseline_label):
     return pd.DataFrame(rows).T
 
 
-def plot_score_histograms(per_game, out_dir):
-    """Side-by-side score histograms, one panel per agent, shared axes."""
-    n = len(per_game)
-    fig, axes = plt.subplots(1, n, figsize=(5 * n, 4), sharey=True)
-    for ax, (label, df) in zip(np.atleast_1d(axes), per_game.items()):
-        ax.hist(df["score"], bins=range(0, 27), edgecolor="black")
-        ax.set_title(label)
-        ax.set_xlabel("Final score")
-    np.atleast_1d(axes)[0].set_ylabel("Number of games")
-    fig.suptitle(f"Score distribution over {len(SEEDS)} games")
+def plot_score_distribution(per_game, out_dir):
+    """Overlaid per-score game counts, one line per agent, shared x-axis."""
+    colors = ["#2a78d6", "#eb6834", "#1baf7a", "#8a4fbe", "#b8860b", "#616c7a"]
+    styles = ["-", "-", "--", "-.", "-", "--"]
+    scores = np.arange(0, 26)
+    fig, ax = plt.subplots(figsize=(5, 3.2))
+    for i, (label, df) in enumerate(per_game.items()):
+        counts = [(df["score"] == s).sum() for s in scores]
+        ax.plot(scores, counts, styles[i % len(styles)],
+                color=colors[i % len(colors)], lw=1.6,
+                marker="o", ms=3, mew=0, label=label)
+    ax.set_xlabel("Final score")
+    ax.set_ylabel("Number of games")
+    ax.set_xlim(-0.5, 25.5)
+    ax.set_xticks(range(0, 26, 5))
+    ax.set_ylim(0, None)
+    ax.grid(axis="y", alpha=0.15)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.legend(frameon=False, loc="upper left")
     fig.tight_layout()
-    path = os.path.join(out_dir, "score_histograms.png")
-    fig.savefig(path, dpi=120)
+    path = os.path.join(out_dir, "score_distribution.png")
+    fig.savefig(path, dpi=200)
+    fig.savefig(os.path.join(out_dir, "score_distribution.pdf"))
     plt.close(fig)
     return path
 
@@ -244,7 +255,7 @@ def main():
     paired.to_csv(os.path.join(out_dir, "paired_score_differences.csv"))
     saved.append(os.path.join(out_dir, "paired_score_differences.csv"))
 
-    saved.append(plot_score_histograms(per_game, out_dir))
+    saved.append(plot_score_distribution(per_game, out_dir))
 
     # ----- Part 2: behavioral metrics -----
     means, stds = behavioral_summary_table(per_game)
