@@ -185,6 +185,7 @@ class HanasimGame(AbstractGame):
                 Counter()
             )  # count of hints that were interpreted correctly by the recipient
             hints_received = Counter()  # count of hints received per player
+            misplays = Counter()  # count of misplays per player
 
         turn = 1
 
@@ -278,6 +279,14 @@ class HanasimGame(AbstractGame):
                     ipp_list[acting_player_id].append(
                         self._information_per_play(action, acting_player_id)
                     )
+
+            # Misplays per player
+            if self._post_move_metrics and (
+                    action.action_type == Action.ActionType.PLAY
+                    and step_result.observation.lives_remaining
+                    < self._obs.lives_remaining
+            ):
+                misplays[acting_player_id] += 1
 
             self._jlog_action(
                 turn, action, acting_player_id, self._obs, step_result.observation
@@ -389,7 +398,7 @@ class HanasimGame(AbstractGame):
             print(f"Critical cards discarded: {all_critical_cards}",
                                 file=self.log,
                                             )
-            
+
             self._metric_dict["ipp_list"] = ipp_list
             self._metric_dict["critical_discards"] = critical_discards
             self._metric_dict["critical_cards"] = all_critical_cards
@@ -402,6 +411,7 @@ class HanasimGame(AbstractGame):
             self._metric_dict["hint_possible"] = hint_possible
             self._metric_dict["hint_interpreted_correctly"] = hint_interpreted_correctly
             self._metric_dict["hints_received"] = hints_received
+            self._metric_dict["misplays"] = misplays
 
         return points
 
@@ -545,10 +555,10 @@ class HanasimGame(AbstractGame):
                             self.players[acting_player_id], SelfIntentionalPlayer
                         )
                         else None,
-                            "intended": self._get_intended_card(action, 
-                                            self.knowledge, 
-                                            self._convert_board(post_obs.fireworks), 
-                                            post_obs.hint_tokens, 
+                            "intended": self._get_intended_card(action,
+                                            self.knowledge,
+                                            self._convert_board(post_obs.fireworks),
+                                            post_obs.hint_tokens,
                                             self._convert_hands(post_obs.hands, acting_player_id)),
                             "hint_color": action.col.display_name
                             if action.col
@@ -720,7 +730,7 @@ class HanasimGame(AbstractGame):
 
     def _get_intended_card(self, action: Action, knowledge, board, hints, hands):
         """
-        Predict what the recipient does after the hint. Returns None for non-hints, 
+        Predict what the recipient does after the hint. Returns None for non-hints,
         otherwise a dict with:
         - "immediate": the action the recipient is predicted to take next
         (play preferred over discard, lowest hand index first), or None.
@@ -947,36 +957,36 @@ class HanasimGame(AbstractGame):
             return True
 
         return False
-    
+
     def _all_critical_cards(self, action: Action, acting_player_id: int) -> bool:
             """
             This returns the card if a player has discarded a critical card
             """
-    
+
             # If action is not a discard, it is irrelevant to the calculation
             if action.action_type != Action.ActionType.DISCARD:
                 return [None, None]
-    
+
             # Identify card number and colour
             (col, num) = self._convert_card(self._obs.hands[acting_player_id][action.cnr])
-    
+
             # a 5 card is always critical
             if num == 5:
                 return [col.display_name, num]
-    
+
             # Check how many instances of the card are in the discard pile
             trash = self._convert_trash(self._obs.discards)
             count = 0
             for card in trash:
                 if card[0] == col and card[1] == num:
                     count += 1
-    
+
             # Determine if discard is critical based on card number
             if num == 1 and count == 2:
                 return [col.display_name, num]
             if (num == 2 or num == 3 or num == 4) and count == 1:
                 return [col.display_name, num]
-    
+
             return [None, None]
 
     def _discarding_known_playable_card(
