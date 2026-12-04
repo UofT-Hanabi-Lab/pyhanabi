@@ -67,6 +67,26 @@ def communicativeness(metrics):
     possible = _sum_over_players(metrics, "hint_possible")
     return _sum_over_players(metrics, "hint_frequency") / possible if possible > 0 else np.nan
 
+def misplays(metrics):
+    """Number of misplays in the game."""
+    return _sum_over_players(metrics, "misplays")
+
+
+def certain_play_pct(metrics):
+    """Percentage of plays made knowing the card was playable (NaN if no plays)."""
+    certain = _sum_over_players(metrics, "known_playable_plays")
+    uncertain = _sum_over_players(metrics, "known_unplayable_plays")
+    total = certain + uncertain
+    return 100.0 * certain / total if total > 0 else np.nan
+
+
+def uncertain_misplay_pct(metrics):
+    """Percentage of uncertain plays that were misplays (NaN if none)."""
+    uncertain = _sum_over_players(metrics, "known_unplayable_plays")
+    if uncertain == 0:
+        return np.nan
+    return 100.0 * _sum_over_players(metrics, "misplays") / uncertain
+
 
 BEHAVIORAL_METRICS = {
     "IPP": ipp,
@@ -74,6 +94,9 @@ BEHAVIORAL_METRICS = {
     "Play Playable": play_playable,
     "Play Unplayable": play_unplayable,
     "Communicativeness": communicativeness,
+    "Misplays": misplays,
+    "Certain Plays (%)": certain_play_pct,
+    "Uncertain Misplay Rate (%)": uncertain_misplay_pct,
 }
 
 
@@ -143,6 +166,7 @@ def paired_score_differences(per_game, baseline_label):
             "SE": diff.std() / np.sqrt(len(diff)),
             "games better": int((diff > 0).sum()),
             "games worse": int((diff < 0).sum()),
+            "% change vs baseline": 100.0 * diff.mean() / base.mean(),
         }
     return pd.DataFrame(rows).T
 
@@ -218,7 +242,13 @@ METRIC_DIRECTION = {
     "Play Playable": +1,
     "Play Unplayable": +1,
     "Communicativeness": +1,
+    "Misplays": -1,
+    "Certain Plays (%)": +1,
+    "Uncertain Misplay Rate (%)": -1,
 }
+
+# Metrics reported in tables but kept off the radar (no agreed "better" direction).
+RADAR_EXCLUDE = ["Certain Plays (%)"]
 
 RADAR_MAX_RATIO = 2.0   # clip ratios above this so one outlier can't squash the chart
 
@@ -392,13 +422,20 @@ def main():
     formatted = means.round(2).astype(str) + " (" + stds.round(2).astype(str) + ")"
     print("\n=== Behavioral metrics: per-game mean (std) ===")
     print(formatted.to_string())
+    pct_change = 100.0 * (means.div(means[baseline_label], axis=0) - 1.0)
+    pct_change = pct_change.drop(columns=[baseline_label])
+    print(f"\n=== Behavioral metrics: % change vs {baseline_label} ===")
+    print(pct_change.round(1).to_string())
+    pct_change.to_csv(os.path.join(out_dir, "behavioral_pct_change.csv"))
+    saved.append(os.path.join(out_dir, "behavioral_pct_change.csv"))
     means.to_csv(os.path.join(out_dir, "behavioral_means.csv"))
     stds.to_csv(os.path.join(out_dir, "behavioral_stds.csv"))
     saved += [os.path.join(out_dir, "behavioral_means.csv"),
               os.path.join(out_dir, "behavioral_stds.csv")]
 
     saved.append(plot_behavioral_bars(means, stds, out_dir))
-    saved.append(plot_behavioral_radars(means, out_dir, baseline_label))
+    radar_means = means.drop(index=[m for m in RADAR_EXCLUDE if m in means.index])
+    saved.append(plot_behavioral_radars(radar_means, out_dir, baseline_label))
 
     print("\nSaved:", *saved, sep="\n  ")
 
