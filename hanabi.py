@@ -81,7 +81,22 @@ POST_MOVE_METRICS = [
 ]
 
 
+def _make_special_full(version: int, player_id: int) -> Player | None:
+    """Versions implemented as separate classes rather than SelfIntentionalPlayer(version=...)."""
+    if version == 16:
+        from players.cooperative_hints import CooperativeHintPlayer
+        return CooperativeHintPlayer(names[player_id], player_id)
+    if version == 23:
+        from players.cooperative_v23 import CooperativeV23Player
+        return CooperativeV23Player(names[player_id], player_id)
+    return None
+
+
 def make_player(player_type: str, player_id: int, version: int = 0 ) -> Player:
+    if player_type == "full":
+        special = _make_special_full(version, player_id)
+        if special is not None:
+            return special
     if player_type in player_types:
         if version > 0 and player_type == "full":
             return player_types[player_type](names[player_id], player_id, version=version)

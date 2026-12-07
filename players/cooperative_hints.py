@@ -181,7 +181,11 @@ class CooperativeHintPlayer(SelfIntentionalPlayer):
 
     def _score_hint(self, hint, knowledge, intentions, hand, board, trash, hints):
         """Score/legality for one hint. Overridden by V21 to use pretend_v15."""
-        return pretend(hint, knowledge, intentions, hand, board, trash)
+        # pretend returns (isvalid, score, predictions, is_play); callers use 3.
+        isvalid, score, expl, _is_play = pretend(
+            hint, knowledge, intentions, hand, board, trash
+        )
+        return isvalid, score, expl
 
     def inform(self, action, player, game):
         super().inform(action, player, game)
