@@ -59,6 +59,15 @@ def _cooperative() -> PlayerFactory | None:
     return make
 
 
+def _cooperative_v23() -> PlayerFactory:
+    from players.cooperative_v23 import CooperativeV23Player
+
+    def make(name: str, pnr: int) -> object:
+        return CooperativeV23Player(name, pnr)
+
+    return make
+
+
 def resolve_factory(agent: str) -> tuple[PlayerFactory | None, str | None]:
     """Return (factory, skip_reason). skip_reason is set when the agent cannot run."""
     if agent in SKIP_REASONS:
@@ -77,6 +86,8 @@ def resolve_factory(agent: str) -> tuple[PlayerFactory | None, str | None]:
                 "players.cooperative_hints.CooperativeHintPlayer is not importable",
             )
         return factory, None
+    if agent == "V23":
+        return _cooperative_v23(), None
     if agent.startswith("V") and agent[1:].isdigit():
         version = int(agent[1:])
         if version not in INTEGER_VERSIONS:

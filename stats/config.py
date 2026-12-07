@@ -54,7 +54,7 @@ PLAYER_NAMES = ("A", "B", "C")
 
 # Integer versions implemented on SelfIntentionalPlayer after hanabilive_converter.
 INTEGER_VERSIONS = frozenset(
-    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 17, 18, 19, 20}
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 17, 18, 19, 20, 22, 24, 25}
 )
 
 # Default paper table. V6_hgt3 is listed so it appears in skip logs.
@@ -72,6 +72,10 @@ ACTIVE_AGENTS = [
     "V18",
     "V19",
     "V20",
+    "V22",
+    "V23",
+    "V24",
+    "V25",
     "case",
 ]
 
@@ -140,6 +144,10 @@ PARENTS = {
     "V17": ["V5", "V8", "V20"],
     "V18": ["V6", "V9"],
     "V19": ["V17", "V18"],
+    "V22": ["V6", "V15"],
+    "V23": ["V22", "V16"],
+    "V24": ["V22", "V9"],
+    "V25": ["V17", "V24"],
 }
 
 # Only score is compared against parents.

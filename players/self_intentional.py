@@ -797,6 +797,145 @@ class SelfIntentionalPlayer(Player):
                     scores[0][0],
                 )
 
+
+        if self.version == 22:
+            # V22 = V6 + V15: V15's turn, with intentional hints scored by
+            # pretend_v15 (no discard hints under 4 tokens) that prefer play
+            # hints whenever one is legal (V6).
+            redundant_hints = []
+
+            # Interpret recieved hint
+            if self.got_hint:
+                result = self.received_hint(nr, knowledge, board, hints, result, action)
+
+            # play or discard
+            if not result:
+                result = self.play_or_discard(nr, knowledge, board, hints, possible, result)
+
+            # give intentional hint, V15 scoring + V6 play-hint preference
+            if not result:
+                result, redundant_hints = self.give_intentional_hint_v22(nr, hands, knowledge, trash, board, hints, num_players, result, ignore_dead)
+
+            # At max tokens I cannot discard: redundant hint, else random hint
+            if hints == MAX_HINT_TOKENS and not result:
+                if redundant_hints:
+                    result = self.give_redundant_hint(redundant_hints)
+                else:
+                    result = self.give_random_hint(valid_actions)
+
+            # discard
+            scores = self.discard_card(nr, knowledge, trash, board)
+
+        if self.version == 24:
+            # V24 = V22 + V9 (replaces V18): V18's turn, with V18's
+            # intentional hint (V6) replaced by V22's (V15 scoring + V6
+            # play-hint preference). Critical-card protection is V9's.
+            redundant_hints = []
+
+            # Interpret recieved hint
+            if self.got_hint:
+                result = self.received_hint(nr, knowledge, board, hints, result, action)
+
+            # play or discard
+            if not result:
+                result = self.play_or_discard(nr, knowledge, board, hints, possible, result)
+
+            # check if any other player may discard a critical card (V9)
+            discards_crit, crit_card_color, crit_card_rank, hintee_id = self.check_discard_critical_card(nr, knowledge, trash, board, num_players, hands)
+
+            # the other player might discard a critical card, give a hint to prevent that
+            if discards_crit and not result:
+                result = self.find_critical_card_hint(nr, hands, knowledge, trash, board, hints, num_players, crit_card_rank, crit_card_color, hintee_id, result)
+                if result:
+                    self.intent = "Save"
+
+            # give intentional hint, V15 scoring + V6 play-hint preference (V22)
+            if not result:
+                result, redundant_hints = self.give_intentional_hint_v22(nr, hands, knowledge, trash, board, hints, num_players, result, ignore_dead)
+
+            # hint any critical card (V9)
+            if not result:
+                result = self.give_critical_hint(nr, hands, knowledge, trash, board, hints, num_players, result)
+                if result:
+                    self.intent = "Save"
+
+            # At max tokens I cannot discard: redundant hint, else random hint
+            if hints == MAX_HINT_TOKENS and not result:
+                if redundant_hints:
+                    result = self.give_redundant_hint(redundant_hints)
+                else:
+                    result = self.give_random_hint(valid_actions)
+
+            # discard
+            scores = self.discard_card(nr, knowledge, trash, board)
+
+        if self.version == 25:
+            # V25 = V17 + V24 (replaces V19), blended the way V19 blends V17
+            # and V18: V14's forced-hint handling and risky play (V17),
+            # critical-card protection (V9, via V24), and intentional hints
+            # scored with V8's dynamic weights (V17) under V24's rules: no
+            # discard hints under 4 tokens (V15) and play hints first (V6).
+            redundant_hints = []
+
+            # Interpret recieved hint, unless it may have been forced (V5)
+            if self.got_hint:
+                if self.hint_was_forced:
+                    self.explanation.append(
+                        ["Received hint may have been forced (giver held 8 "
+                         "tokens): mental state updated, intention not interpreted"]
+                    )
+                    self.got_hint = None
+                    self.hint_was_forced = False
+                else:
+                    result = self.received_hint(nr, knowledge, board, hints, result, action)
+                    self.hint_was_forced = False
+
+            # play a certainly playable card, or discard a certainly useless one
+            if not result:
+                result = self.play_or_discard(nr, knowledge, board, hints, possible, result)
+
+            # check if any other player may discard a critical card (V9)
+            discards_crit, crit_card_color, crit_card_rank, hintee_id = self.check_discard_critical_card(nr, knowledge, trash, board, num_players, hands)
+
+            # the other player might discard a critical card, give a hint to prevent that
+            if discards_crit and not result:
+                result = self.find_critical_card_hint(nr, hands, knowledge, trash, board, hints, num_players, crit_card_rank, crit_card_color, hintee_id, result)
+                if result:
+                    self.intent = "Save"
+
+            # give intentional hint: V8 weights + V15 gate + V6 preference
+            if not result:
+                result, redundant_hints = self.give_intentional_hint_v19(
+                    nr, hands, knowledge, trash, board, hints, num_players,
+                    result, deck_size, v15_discard_gate=True,
+                )
+
+            # At max tokens I cannot discard: redundant hint, else forced
+            # rank hint (V5), else random hint
+            if hints == MAX_HINT_TOKENS and not result:
+                if redundant_hints:
+                    result = self.give_redundant_hint(redundant_hints)
+                else:
+                    result = self.give_forced_rank_hint(nr, hands, knowledge, board, num_players)
+                    if not result:
+                        result = self.give_random_hint(valid_actions)
+
+            # V14's discard candidate
+            scores = self.discard_card(nr, knowledge, trash, board)
+
+            # Risky play instead of the fallback discard (V17)
+            if not result:
+                result = self.risky_play_v17(
+                    nr, knowledge, board, hints, lives, deck_size, num_players,
+                    scores[0][0],
+                )
+
+            # hint any critical card, only when tokens are plentiful (V19)
+            if not result and hints >= V19_CRIT_HINT_MIN_TOKENS:
+                result = self.give_critical_hint(nr, hands, knowledge, trash, board, hints, num_players, result)
+                if result:
+                    self.intent = "Save"
+
         if result:
             assert result in valid_actions
             return result
@@ -1645,6 +1784,102 @@ class SelfIntentionalPlayer(Player):
             return result, redundant_hints
 
 
+    def give_intentional_hint_v22(self, nr, hands, knowledge, trash, board, hints, num_players, result, ignore_dead=False):
+        """
+        V22: give_intentional_hint_v15() (pretend_v15 scoring: discard hints
+        rejected under 4 tokens) that, like V6, gives the best play hint
+        whenever any play hint is legal and falls back to discard hints only
+        otherwise. Sets self.intent.
+        Return (result, redundant_hints), like give_intentional_hint().
+        """
+        redundant_hints = []
+        play_hints = []
+        valid = []
+
+        intents_for_next = self._create_intents(
+            hands[self._next_pnr] if num_players > 2 else hands[(self.pnr + 1) % 2],
+            board, trash,
+        )
+        self.explanation.append(
+            ["Intentions for next player"]
+            + list(map(format_intention, intents_for_next))
+        )
+        intents_for_sub = None
+        if num_players > 2:
+            intents_for_sub = self._create_intents(hands[self._sub_pnr], board, trash)
+            self.explanation.append(
+                ["Intentions for subsequent player"]
+                + list(map(format_intention, intents_for_sub))
+            )
+
+        if hints > 0:
+            for hintee_id in range(num_players):
+                if hintee_id == nr:
+                    continue
+                if num_players == 2 or hintee_id == self._next_pnr:
+                    hintee_intentions = intents_for_next
+                else:
+                    hintee_intentions = intents_for_sub
+
+                candidates = [(Action.ActionType.HINT_COLOR, c) for c in Color]
+                candidates += [(Action.ActionType.HINT_NUMBER, r) for r in range(1, 6)]
+                for hint_action in candidates:
+                    isvalid, score, expl = pretend_v15(
+                        hint_action,
+                        knowledge[hintee_id],
+                        hintee_intentions,
+                        hands[hintee_id],
+                        board,
+                        trash,
+                        hints,
+                        ignore_dead,
+                    )
+                    if hint_action[0] == Action.ActionType.HINT_COLOR:
+                        label = hint_action[1].display_name
+                        self.explanation.append(
+                            ["Prediction for: Hint Color " + label]
+                            + list(map(format_intention, expl))
+                        )
+                    else:
+                        label = hint_action[1]
+                        self.explanation.append(
+                            ["Prediction for: Hint Rank " + str(label)]
+                            + list(map(format_intention, expl))
+                        )
+                    if isvalid:
+                        valid.append((hint_action, score, hintee_id))
+                        # pretend_v15 only appends Intent.PLAY for an aligned play
+                        if Intent.PLAY in expl:
+                            play_hints.append((hint_action, score, hintee_id))
+                        self.valid_hints.append((label, hintee_id, score))
+                    if expl == ["No new information"]:
+                        redundant_hints.append((hint_action, hintee_id))
+                        self.redun_hints.append((label, hintee_id, score))
+
+            if valid and not result:
+                self.intent = "Discard"
+                if play_hints:
+                    valid = play_hints
+                    self.intent = "Play"
+                valid.sort(key=lambda x: x[1], reverse=True)
+                selected_action, _, hintee_id = valid[0]
+                if selected_action[0] is Action.ActionType.HINT_COLOR:
+                    result = Action(
+                        Action.ActionType.HINT_COLOR,
+                        pnr=hintee_id,
+                        col=Color(selected_action[1]),
+                    )
+                else:
+                    result = Action(
+                        Action.ActionType.HINT_NUMBER,
+                        pnr=hintee_id,
+                        num=selected_action[1],
+                    )
+
+        if not result:
+            self.intent = None
+        return result, redundant_hints
+
     def give_intentional_hint_v6(self, nr, hands, knowledge, trash, board, hints, num_players, result):
             redundant_hints = []
             play_hints = []
@@ -1917,11 +2152,14 @@ class SelfIntentionalPlayer(Player):
         return result, redundant_hints
 
     def give_intentional_hint_v19(
-        self, nr, hands, knowledge, trash, board, hints, num_players, result, deck_size
+        self, nr, hands, knowledge, trash, board, hints, num_players, result, deck_size,
+        v15_discard_gate=False,
     ):
         """
         V19: give_intentional_hint_v8() scored with pretend_v19, preferring
         hints that make the hintee play (V6). Sets self.intent.
+        v15_discard_gate (V25): as in pretend_v15, reject any hint with a
+        discard-aligned card when fewer than 4 hint tokens remain.
         Return (result, redundant_hints), like give_intentional_hint().
         """
         redundant_hints = []
@@ -1986,6 +2224,8 @@ class SelfIntentionalPlayer(Player):
                         trash,
                         weights,
                     )
+                    if v15_discard_gate and isvalid and hints < 4 and Intent.DISCARD in expl:
+                        isvalid, score, expl, isplay = False, 0, expl, False
                     if hint_action[0] == Action.ActionType.HINT_COLOR:
                         label = hint_action[1].display_name
                         self.explanation.append(
